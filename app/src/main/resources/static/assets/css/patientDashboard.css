@@ -1,80 +1,77 @@
-/* This is the style sheet for the patientDashboard.html */
-  .card-actions {
-    background-color: #244557;
-    padding: 10px;
-    text-align: center;
-  }
+/* patientDashboard.css - styles for patientDashboard.html */
 
-  .card-actions:hover{
-    background-color: #1c3745;
-  }
-  .ripple-overlay {
-    position: fixed;
-    width: 20px;
-    height: 20px;
-    background-color: #1c3745;
-    border-radius: 50%;
-    z-index: 9999;
-    transform: translate(-50%, -50%) scale(0);
-    transition: transform 1s ease-out, opacity 1s ease;
-  }
-  
-  .ripple-overlay.active {
-    transform: translate(-50%, -50%) scale(150);
-    opacity: 1;
-  }
-  
-  .modalApp {
-    position: fixed;
-  bottom: -100%;
+/* ---------- Doctor card actions ("Book Now" area) ---------- */
+.card-actions {
+  background-color: #244557;
+  padding: 10px;
+  text-align: center;
+}
+
+.card-actions:hover {
+  background-color: #1c3745;
+}
+
+/* ---------- Ripple overlay (expands from the click point) ---------- */
+.ripple-overlay {
+  position: fixed;
+  width: 20px;
+  height: 20px;
+  background-color: #1c3745;
+  border-radius: 50%;
+  z-index: 9999;
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 1s ease-out, opacity 1s ease;
+}
+
+.ripple-overlay.active {
+  transform: translate(-50%, -50%) scale(150);
+  opacity: 1;
+}
+
+/* ---------- Bottom pop-up booking modal ---------- */
+.modalApp {
+  position: fixed;
+  bottom: -100%;               /* hidden below the screen */
   left: 50%;
-  transform: translateX(-50%);
+  transform: translateX(-50%); /* centre horizontally */
   width: 50%;
   background: #fff;
   padding: 20px;
+  border-radius: 10px 10px 0 0;
+  box-shadow: 0 -5px 10px rgba(0, 0, 0, 0.3);
+  text-align: center;
   z-index: 10000;
   transition: bottom 1.5s ease-in;
-  box-shadow: 0 -5px 10px rgba(0, 0, 0, 0.3);
-  border-radius: 10px 10px 0 0;
-  text-align: center;
-  }
-  
-  .modalApp.active {
-    bottom: 0;
-  }
-  
-  .modalApp h2 {
-    margin-top: 20px;
-  }
-  
-  .modalApp input {
-    display: block;
-    margin: 10px auto;
-    padding: 10px;
-    width: 90%;
-    margin-bottom: 40px;
-  }
+}
 
-  .modalApp select {
-    display: block;
-    margin: 10px auto;
-    padding: 10px;
-    width: 90%;
-    margin-bottom: 40px;
-  }
-  
-  .confirm-booking {
-    padding: 10px 20px;
-    background: #1c3745;
-    color: #fff;
-    border: none;
-    cursor: pointer;
-    
-  
-    
-  }
-  .confirm-booking:hover {
-    filter: brightness(1.2);
-    background-color: #1c3745;
-  }
-  
+.modalApp.active {
+  bottom: 0;                   /* slide up into view */
+}
+
+.modalApp h2 {
+  margin-top: 20px;
+}
+
+/* Form fields inside the modal */
+.modalApp input,
+.modalApp select {
+  display: block;
+  width: 90%;
+  margin: 10px auto 40px;
+  padding: 10px;
+}
+
+/* ---------- Booking confirmation button ---------- */
+.confirm-booking {
+  padding: 10px 20px;
+  background-color: #1c3745;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.confirm-booking:hover {
+  background-color: #1c3745;
+  filter: brightness(1.2);
+}

@@ -1,136 +1,115 @@
 // patientDashboard.js
-import { getDoctors } from './services/doctorServices.js';
-import { openModal } from './components/modals.js';
-import { createDoctorCard } from './components/doctorCard.js';
-import { filterDoctors } from './services/doctorServices.js';//call the same function to avoid duplication coz the functionality was same
-import { patientSignup, patientLogin } from './services/patientServices.js';
+// Patient dashboard (not logged in): browse and filter doctors, sign up or log in.
+import { openModal } from "./components/modals.js";
+import { createDoctorCard } from "./components/doctorCard.js";
+import { getDoctors, filterDoctors } from "./services/doctorServices.js";
+import { patientSignup, patientLogin } from "./services/patientServices.js";
 
+// The Login / Sign Up buttons (#patientLogin, #patientSignup) are rendered and wired up
+// by components/header.js. Exposing openModal lets header.js open the modals directly.
+window.openModal = openModal;
 
+const contentDiv = document.getElementById("content");
 
 document.addEventListener("DOMContentLoaded", () => {
   loadDoctorCards();
+
+  // Re-filter whenever the search text or a dropdown changes.
+  document.getElementById("searchBar")?.addEventListener("input", filterDoctorsOnChange);
+  document.getElementById("filterTime")?.addEventListener("change", filterDoctorsOnChange);
+  document.getElementById("filterSpecialty")?.addEventListener("change", filterDoctorsOnChange);
 });
 
-document.addEventListener("DOMContentLoaded", () => {
-  const btn = document.getElementById("patientSignup");
-  if (btn) {
-    btn.addEventListener("click", () => openModal("patientSignup"));
-  }
-});
-
-document.addEventListener("DOMContentLoaded", () => {
-  const loginBtn = document.getElementById("patientLogin")
-  if (loginBtn) {
-    loginBtn.addEventListener("click", () => {
-      openModal("patientLogin")
-    })
-  }
-})
-
-function loadDoctorCards() {
-  getDoctors()
-    .then(doctors => {
-      const contentDiv = document.getElementById("content");
-      contentDiv.innerHTML = "";
-
-      doctors.forEach(doctor => {
-        const card = createDoctorCard(doctor);
-        contentDiv.appendChild(card);
-      });
-    })
-    .catch(error => {
-      console.error("Failed to load doctors:", error);
-    });
-}
-// Filter Input
-document.getElementById("searchBar").addEventListener("input", filterDoctorsOnChange);
-document.getElementById("filterTime").addEventListener("change", filterDoctorsOnChange);
-document.getElementById("filterSpecialty").addEventListener("change", filterDoctorsOnChange);
-
-
-
-function filterDoctorsOnChange() {
-  const searchBar = document.getElementById("searchBar").value.trim();
-  const filterTime = document.getElementById("filterTime").value;
-  const filterSpecialty = document.getElementById("filterSpecialty").value;
-
-
-  const name = searchBar.length > 0 ? searchBar : null;
-  const time = filterTime.length > 0 ? filterTime : null;
-  const specialty = filterSpecialty.length > 0 ? filterSpecialty : null;
-
-  filterDoctors(name, time, specialty)
-    .then(response => {
-      const doctors = response.doctors;
-      const contentDiv = document.getElementById("content");
-      contentDiv.innerHTML = "";
-
-      if (doctors.length > 0) {
-        console.log(doctors);
-        doctors.forEach(doctor => {
-          const card = createDoctorCard(doctor);
-          contentDiv.appendChild(card);
-        });
-      } else {
-        contentDiv.innerHTML = "<p>No doctors found with the given filters.</p>";
-        console.log("Nothing");
-      }
-    })
-    .catch(error => {
-      console.error("Failed to filter doctors:", error);
-      alert("❌ An error occurred while filtering doctors.");
-    });
+// Show a text-only message in the content area.
+function showMessage(message) {
+  contentDiv.innerHTML = "";
+  const p = document.createElement("p");
+  p.className = "noPatientRecord";
+  p.textContent = message;
+  contentDiv.appendChild(p);
 }
 
+// Replace the content area with a card for each doctor.
+function renderDoctorCards(doctors) {
+  contentDiv.innerHTML = "";
+  doctors.forEach((doctor) => contentDiv.appendChild(createDoctorCard(doctor)));
+}
+
+// Fetch all doctors and show them as cards.
+async function loadDoctorCards() {
+  try {
+    const doctors = await getDoctors();
+    if (doctors.length === 0) {
+      showMessage("No doctors are available right now. Please check back later.");
+      return;
+    }
+    renderDoctorCards(doctors);
+  } catch (error) {
+    console.error("Failed to load doctors:", error);
+    showMessage("Could not load doctors. Please try again later.");
+  }
+}
+
+// Filter doctors by name, time and specialty; empty inputs mean "no filter".
+async function filterDoctorsOnChange() {
+  const name = document.getElementById("searchBar").value.trim() || null;
+  const time = document.getElementById("filterTime").value || null;
+  const specialty = document.getElementById("filterSpecialty").value || null;
+
+  try {
+    const { doctors } = await filterDoctors(name, time, specialty);
+    if (doctors.length === 0) {
+      showMessage("No doctors found with the given filters.");
+      return;
+    }
+    renderDoctorCards(doctors);
+  } catch (error) {
+    console.error("Failed to filter doctors:", error);
+    showMessage("Could not filter doctors. Please try again later.");
+  }
+}
+
+// Called by the "Signup" button in the patient signup modal (see modals.js).
 window.signupPatient = async function () {
   try {
-    const name = document.getElementById("name").value;
-    const email = document.getElementById("email").value;
-    const password = document.getElementById("password").value;
-    const phone = document.getElementById("phone").value;
-    const address = document.getElementById("address").value;
+    const data = {
+      name: document.getElementById("name").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      password: document.getElementById("password").value,
+      phone: document.getElementById("phone").value.trim(),
+      address: document.getElementById("address").value.trim(),
+    };
 
-    const data = { name, email, password, phone, address };
     const { success, message } = await patientSignup(data);
     if (success) {
-      alert(message);
+      alert(message || "Signup successful. Please log in.");
       document.getElementById("modal").style.display = "none";
       window.location.reload();
+    } else {
+      alert("❌ " + (message || "Signup failed."));
     }
-    else alert(message);
   } catch (error) {
-    console.error("Signup failed:", error);
+    console.error("Error :: signupPatient ::", error);
     alert("❌ An error occurred while signing up.");
   }
 };
 
+// Called by the "Login" button in the patient login modal (see modals.js).
 window.loginPatient = async function () {
   try {
-    const email = document.getElementById("email").value;
+    const email = document.getElementById("email").value.trim();
     const password = document.getElementById("password").value;
 
-    const data = {
-      email,
-      password
-    }
-    console.log("loginPatient :: ", data)
-    const response = await patientLogin(data);
-    console.log("Status Code:", response.status);
-    console.log("Response OK:", response.ok);
-    if (response.ok) {
-      const result = await response.json();
-      console.log(result);
-      selectRole('loggedPatient');
-      localStorage.setItem('token', result.token)
-      window.location.href = '/pages/loggedPatientDashboard.html';
+    const { success, message, token } = await patientLogin({ email, password });
+    if (success) {
+      localStorage.setItem("token", token);
+      selectRole("loggedPatient"); // render.js: stores the role
+      window.location.href = "/pages/loggedPatientDashboard.html";
     } else {
-      alert('❌ Invalid credentials!');
+      alert("❌ " + message);
     }
+  } catch (error) {
+    console.error("Error :: loginPatient ::", error);
+    alert("❌ Failed to login. Please try again.");
   }
-  catch (error) {
-    alert("❌ Failed to Login : ", error);
-    console.log("Error :: loginPatient :: ", error)
-  }
-
-
-}
+};

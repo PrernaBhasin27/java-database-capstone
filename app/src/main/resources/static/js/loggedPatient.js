@@ -41,19 +41,41 @@ export function showBookingOverlay(e, doctor, patient) {
   const modalApp = document.createElement("div");
   modalApp.classList.add("modalApp");
 
-  modalApp.innerHTML = `
-    <h2>Book Appointment</h2>
-    <input class="input-field" type="text" value="${patient.name}" disabled />
-    <input class="input-field" type="text" value="${doctor.name}" disabled />
-    <input class="input-field" type="text" value="${doctor.specialty}" disabled/>
-    <input class="input-field" type="email" value="${doctor.email}" disabled/>
-    <input class="input-field" type="date" id="appointment-date" />
-    <select class="input-field" id="appointment-time">
-      <option value="">Select time</option>
-      ${doctor.availableTimes.map(t => `<option value="${t}">${t}</option>`).join('')}
-    </select>
-    <button class="confirm-booking">Confirm Booking</button>
-  `;
+  // Built with DOM APIs: names and emails are user input, so they are never parsed as HTML.
+  const heading = document.createElement("h2");
+  heading.textContent = "Book Appointment";
+  modalApp.appendChild(heading);
+
+  const addReadOnlyField = (type, value) => {
+    const input = document.createElement("input");
+    input.className = "input-field";
+    input.type = type;
+    input.value = value ?? "";
+    input.disabled = true;
+    modalApp.appendChild(input);
+  };
+  addReadOnlyField("text", patient.name);
+  addReadOnlyField("text", doctor.name);
+  addReadOnlyField("text", doctor.specialty);
+  addReadOnlyField("email", doctor.email);
+
+  const dateInput = document.createElement("input");
+  dateInput.className = "input-field";
+  dateInput.type = "date";
+  dateInput.id = "appointment-date";
+  modalApp.appendChild(dateInput);
+
+  const timeSelect = document.createElement("select");
+  timeSelect.className = "input-field";
+  timeSelect.id = "appointment-time";
+  timeSelect.appendChild(new Option("Select time", ""));
+  (doctor.availableTimes ?? []).forEach((t) => timeSelect.appendChild(new Option(t, t)));
+  modalApp.appendChild(timeSelect);
+
+  const confirmBtn = document.createElement("button");
+  confirmBtn.className = "confirm-booking";
+  confirmBtn.textContent = "Confirm Booking";
+  modalApp.appendChild(confirmBtn);
 
   document.body.appendChild(modalApp);
 

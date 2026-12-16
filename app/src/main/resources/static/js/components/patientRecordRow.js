@@ -1,16 +1,32 @@
 // patientRecordRow.js
+// Builds one row of a patient's record table (viewed by a doctor).
+// Values come from the API, so every cell is set with textContent, never as HTML.
 export function createPatientRecordRow(patient) {
   const tr = document.createElement("tr");
-  tr.innerHTML = `
-      <td class="patient-id">${patient.appointmentDate}</td>
-      <td>${patient.id}</td>
-      <td>${patient.patientId}</td>
-      <td><img src="../assets/images/addPrescriptionIcon/addPrescription.png" alt="addPrescriptionIcon" class="prescription-btn" data-id="${patient.id}"></img></td>
-    `;
 
-  // Attach event listeners
-  tr.querySelector(".prescription-btn").addEventListener("click", () => {
-    window.location.href = `/pages/addPrescription.html?mode=view&appointmentId=${patient.id}`;
+  const addCell = (text) => {
+    const td = document.createElement("td");
+    td.textContent = text ?? "";
+    tr.appendChild(td);
+    return td;
+  };
+
+  addCell(patient.appointmentDate).classList.add("patient-id");
+  addCell(patient.id);
+  addCell(patient.patientId);
+
+  const actionCell = document.createElement("td");
+  const viewBtn = document.createElement("img");
+  viewBtn.src = "/assets/images/addPrescriptionIcon/addPrescription.png";
+  viewBtn.alt = "View prescription";
+  viewBtn.className = "prescription-btn";
+  viewBtn.dataset.id = patient.id;
+  actionCell.appendChild(viewBtn);
+  tr.appendChild(actionCell);
+
+  viewBtn.addEventListener("click", () => {
+    const params = new URLSearchParams({ mode: "view", appointmentId: patient.id });
+    window.location.href = `/pages/addPrescription.html?${params}`;
   });
 
   return tr;

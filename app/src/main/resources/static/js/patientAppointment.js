@@ -38,23 +38,44 @@ function renderAppointments(appointments) {
   }
 
   if (!appointments.length) {
-    tableBody.innerHTML = `<tr><td colspan="5" style="text-align:center;">No Appointments Found</td></tr>`;
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 5;
+    cell.style.textAlign = "center";
+    cell.textContent = "No Appointments Found";
+    row.appendChild(cell);
+    tableBody.appendChild(row);
     return;
   }
 
+  // Names come from user input, so every cell is set with textContent, never as HTML.
   appointments.forEach(appointment => {
     const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td>${appointment.patientName || "You"}</td>
-      <td>${appointment.doctorName}</td>
-      <td>${appointment.appointmentDate}</td>
-      <td>${appointment.appointmentTimeOnly}</td>
-      <td>${appointment.status == 0 ? `<img src="../assets/images/edit/edit.png" alt="Edit" class="prescription-btn" data-id="${appointment.patientId}">` : "-"}</td>
-    `;
+    const addCell = (text) => {
+      const td = document.createElement("td");
+      td.textContent = text ?? "";
+      tr.appendChild(td);
+      return td;
+    };
 
+    addCell(appointment.patientName || "You");
+    addCell(appointment.doctorName);
+    addCell(appointment.appointmentDate);
+    addCell(appointment.appointmentTimeOnly);
+
+    // Only scheduled (status 0) appointments can be edited.
     if (appointment.status == 0) {
-      const actionBtn = tr.querySelector(".prescription-btn");
-      actionBtn?.addEventListener("click", () => redirectToUpdatePage(appointment));
+      const actionCell = document.createElement("td");
+      const actionBtn = document.createElement("img");
+      actionBtn.src = "/assets/images/edit/edit.png";
+      actionBtn.alt = "Edit";
+      actionBtn.className = "prescription-btn";
+      actionBtn.dataset.id = appointment.patientId;
+      actionBtn.addEventListener("click", () => redirectToUpdatePage(appointment));
+      actionCell.appendChild(actionBtn);
+      tr.appendChild(actionCell);
+    } else {
+      addCell("-");
     }
 
     tableBody.appendChild(tr);
