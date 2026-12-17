@@ -1,45 +1,229 @@
 package com.project.back_end.services;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.project.back_end.DTO.AppointmentDTO;
+import com.project.back_end.models.Appointment;
+import com.project.back_end.models.Doctor;
+import com.project.back_end.models.Patient;
+import com.project.back_end.repo.AppointmentRepository;
+import com.project.back_end.repo.DoctorRepository;
+import com.project.back_end.repo.PatientRepository;
+
+/**
+ * Business logic for booking, updating, cancelling and listing appointments.
+ * The caller (AppointmentController) validates the token's role first; this service
+ * additionally checks that the patient in the token owns the appointment being changed.
+ */
+@org.springframework.stereotype.Service
 public class AppointmentService {
-// 1. **Add @Service Annotation**:
-//    - To indicate that this class is a service layer class for handling business logic.
-//    - The `@Service` annotation should be added before the class declaration to mark it as a Spring service component.
-//    - Instruction: Add `@Service` above the class definition.
 
-// 2. **Constructor Injection for Dependencies**:
-//    - The `AppointmentService` class requires several dependencies like `AppointmentRepository`, `Service`, `TokenService`, `PatientRepository`, and `DoctorRepository`.
-//    - These dependencies should be injected through the constructor.
-//    - Instruction: Ensure constructor injection is used for proper dependency management in Spring.
+    private final AppointmentRepository appointmentRepository;
+    private final Service service;
+    private final TokenService tokenService;
+    private final PatientRepository patientRepository;
+    private final DoctorRepository doctorRepository;
 
-// 3. **Add @Transactional Annotation for Methods that Modify Database**:
-//    - The methods that modify or update the database should be annotated with `@Transactional` to ensure atomicity and consistency of the operations.
-//    - Instruction: Add the `@Transactional` annotation above methods that interact with the database, especially those modifying data.
+    public AppointmentService(AppointmentRepository appointmentRepository,
+                              Service service,
+                              TokenService tokenService,
+                              PatientRepository patientRepository,
+                              DoctorRepository doctorRepository) {
+        this.appointmentRepository = appointmentRepository;
+        this.service = service;
+        this.tokenService = tokenService;
+        this.patientRepository = patientRepository;
+        this.doctorRepository = doctorRepository;
+    }
 
-// 4. **Book Appointment Method**:
-//    - Responsible for saving the new appointment to the database.
-//    - If the save operation fails, it returns `0`; otherwise, it returns `1`.
-//    - Instruction: Ensure that the method handles any exceptions and returns an appropriate result code.
+    /**
+     * Saves a new appointment. The controller checks doctor availability beforehand
+     * with Service.validateAppointment.
+     *
+     * @return 1 if saved, 0 if saving failed
+     */
+    @Transactional
+    public int bookAppointment(Appointment appointment) {
+        try {
+            appointmentRepository.save(appointment);
+            return 1;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
 
-// 5. **Update Appointment Method**:
-//    - This method is used to update an existing appointment based on its ID.
-//    - It validates whether the patient ID matches, checks if the appointment is available for updating, and ensures that the doctor is available at the specified time.
-//    - If the update is successful, it saves the appointment; otherwise, it returns an appropriate error message.
-//    - Instruction: Ensure proper validation and error handling is included for appointment updates.
+    /**
+     * Changes the doctor and/or time of a scheduled appointment owned by the patient in the token.
+     */
+    @Transactional
+    public ResponseEntity<Map<String, String>> updateAppointment(Appointment appointment, String token) {
+        if (appointment == null || appointment.getId() == null) {
+            return message(HttpStatus.BAD_REQUEST, "message", "Appointment ID is required.");
+        }
 
-// 6. **Cancel Appointment Method**:
-//    - This method cancels an appointment by deleting it from the database.
-//    - It ensures the patient who owns the appointment is trying to cancel it and handles possible errors.
-//    - Instruction: Make sure that the method checks for the patient ID match before deleting the appointment.
+        // 1. The appointment must exist.
+        Appointment existing = appointmentRepository.findById(appointment.getId()).orElse(null);
+        if (existing == null) {
+            return message(HttpStatus.NOT_FOUND, "message", "Appointment not found.");
+        }
 
-// 7. **Get Appointments Method**:
-//    - This method retrieves a list of appointments for a specific doctor on a particular day, optionally filtered by the patient's name.
-//    - It uses `@Transactional` to ensure that database operations are consistent and handled in a single transaction.
-//    - Instruction: Ensure the correct use of transaction boundaries, especially when querying the database for appointments.
+        // 2. Only the patient who booked it may change it.
+        Patient patient = patientFromToken(token);
+        if (patient == null) {
+            return message(HttpStatus.UNAUTHORIZED, "message", "Invalid or expired token.");
+        }
+        if (!Objects.equals(existing.getPatient().getId(), patient.getId())) {
+            return message(HttpStatus.FORBIDDEN, "message", "You can only update your own appointments.");
+        }
 
-// 8. **Change Status Method**:
-//    - This method updates the status of an appointment by changing its value in the database.
-//    - It should be annotated with `@Transactional` to ensure the operation is executed in a single transaction.
-//    - Instruction: Add `@Transactional` before this method to ensure atomicity when updating appointment status.
+        // 3. Completed appointments cannot be changed.
+        if (existing.getStatus() != AppointmentDTO.STATUS_SCHEDULED) {
+            return message(HttpStatus.BAD_REQUEST, "message", "Only scheduled appointments can be updated.");
+        }
 
+        // 4. Resolve the requested doctor and time (keep the current ones if not given).
+        Long doctorId = appointment.getDoctor() != null && appointment.getDoctor().getId() != null
+                ? appointment.getDoctor().getId()
+                : existing.getDoctor().getId();
+        LocalDateTime newTime = appointment.getAppointmentTime() != null
+                ? appointment.getAppointmentTime()
+                : existing.getAppointmentTime();
 
+        Doctor doctor = doctorRepository.findById(doctorId).orElse(null);
+        if (doctor == null) {
+            return message(HttpStatus.BAD_REQUEST, "message", "Invalid doctor ID.");
+        }
+
+        // 5. If the slot changed, the doctor must be free at the new time.
+        boolean slotChanged = !Objects.equals(doctorId, existing.getDoctor().getId())
+                || !Objects.equals(newTime, existing.getAppointmentTime());
+        if (slotChanged) {
+            Appointment requested = new Appointment(doctor, existing.getPatient(), newTime, existing.getStatus());
+            int availability = service.validateAppointment(requested);
+            if (availability == -1) {
+                return message(HttpStatus.BAD_REQUEST, "message", "Invalid doctor ID.");
+            }
+            if (availability == 0) {
+                return message(HttpStatus.CONFLICT, "error",
+                        "Appointment already booked for the given time or doctor not available.");
+            }
+        }
+
+        // 6. Apply the change. The patient and status always come from the stored record.
+        existing.setDoctor(doctor);
+        existing.setAppointmentTime(newTime);
+        try {
+            appointmentRepository.save(existing);
+            return message(HttpStatus.OK, "message", "Appointment updated successfully.");
+        } catch (Exception e) {
+            return message(HttpStatus.INTERNAL_SERVER_ERROR, "message", "Failed to update appointment.");
+        }
+    }
+
+    /**
+     * Cancels (deletes) an appointment owned by the patient in the token.
+     */
+    @Transactional
+    public ResponseEntity<Map<String, String>> cancelAppointment(long id, String token) {
+        Appointment appointment = appointmentRepository.findById(id).orElse(null);
+        if (appointment == null) {
+            return message(HttpStatus.NOT_FOUND, "message", "Appointment not found.");
+        }
+
+        Patient patient = patientFromToken(token);
+        if (patient == null) {
+            return message(HttpStatus.UNAUTHORIZED, "message", "Invalid or expired token.");
+        }
+        if (!Objects.equals(appointment.getPatient().getId(), patient.getId())) {
+            return message(HttpStatus.FORBIDDEN, "message", "You can only cancel your own appointments.");
+        }
+
+        try {
+            appointmentRepository.delete(appointment);
+            return message(HttpStatus.OK, "message", "Appointment cancelled successfully.");
+        } catch (Exception e) {
+            return message(HttpStatus.INTERNAL_SERVER_ERROR, "message", "Failed to cancel appointment.");
+        }
+    }
+
+    /**
+     * Appointments of the doctor in the token on the given date, optionally filtered
+     * by a partial, case-insensitive patient name. A null, blank or "null" name means no filter.
+     *
+     * @return a map with key "appointments" holding a list of AppointmentDTO
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getAppointment(String patientName, LocalDate date, String token) {
+        Map<String, Object> result = new HashMap<>();
+
+        Doctor doctor = doctorRepository.findByEmail(tokenService.extractEmail(token));
+        if (doctor == null) {
+            result.put("appointments", List.of());
+            return result;
+        }
+
+        LocalDateTime start = date.atStartOfDay();
+        LocalDateTime end = date.atTime(LocalTime.MAX);
+
+        boolean filterByName = patientName != null && !patientName.isBlank() && !"null".equalsIgnoreCase(patientName);
+        List<Appointment> appointments = filterByName
+                ? appointmentRepository.findByDoctorIdAndPatient_NameContainingIgnoreCaseAndAppointmentTimeBetween(
+                        doctor.getId(), patientName.trim(), start, end)
+                : appointmentRepository.findByDoctorIdAndAppointmentTimeBetween(doctor.getId(), start, end);
+
+        result.put("appointments", appointments.stream().map(PatientService::toDTO).toList());
+        return result;
+    }
+
+    /** Sets an appointment's status (0 = scheduled, 1 = completed). */
+    @Transactional
+    public void changeStatus(long appointmentId, int status) {
+        appointmentRepository.updateStatus(status, appointmentId);
+    }
+
+    /**
+     * True if the appointment exists and belongs to the doctor identified by the token.
+     * Used to stop doctors reading or writing prescriptions for other doctors' appointments.
+     */
+    @Transactional(readOnly = true)
+    public boolean isAppointmentOfDoctor(Long appointmentId, String token) {
+        try {
+            Doctor doctor = doctorRepository.findByEmail(tokenService.extractEmail(token));
+            if (doctor == null || appointmentId == null) {
+                return false;
+            }
+            return appointmentRepository.findById(appointmentId)
+                    .map(a -> Objects.equals(a.getDoctor().getId(), doctor.getId()))
+                    .orElse(false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ----- helpers -----
+
+    /** The patient identified by the token's email, or null if the token or patient is invalid. */
+    public Patient patientFromToken(String token) {
+        try {
+            return patientRepository.findByEmail(tokenService.extractEmail(token));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static ResponseEntity<Map<String, String>> message(HttpStatus status, String key, String text) {
+        Map<String, String> body = new HashMap<>();
+        body.put(key, text);
+        return ResponseEntity.status(status).body(body);
+    }
 }
