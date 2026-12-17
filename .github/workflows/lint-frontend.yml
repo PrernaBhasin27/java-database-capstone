@@ -1,13 +1,37 @@
 name: Lint Frontend
+
 on: [push, pull_request]
-jobs: lint-frontend: runs-on: ubuntu-latest name: Lint HTML, CSS, and JS steps: - uses: actions/checkout@v3
 
-- name: Set up Node.js uses: actions/setup-node@v4 with: node-version: '18'
+jobs:
+  lint-frontend:
+    runs-on: ubuntu-latest
+    name: Lint HTML, CSS, and JS
+    steps:
+      - uses: actions/checkout@v4
 
-- name: Install linters run: | npm install -g htmlhint stylelint eslint
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
 
-- name: Lint HTML run: htmlhint app/src/main/resources/static/assets/pages//*.html || true
+      # Installed locally (not -g) so stylelint can resolve its shared config.
+      # ESLint is pinned to v8, which still accepts configuration on the command line;
+      # v9 refuses to run without an eslint.config.js file.
+      - name: Install linters
+        run: npm install --no-save --no-package-lock htmlhint stylelint stylelint-config-standard eslint@8
 
-- name: Lint CSS run: stylelint "app/src/main/resources/static/assets/css//*.css" || true
+      - name: Lint HTML
+        run: npx htmlhint "app/src/main/resources/static/**/*.html" "app/src/main/resources/templates/**/*.html" || true
 
-- name: Lint JS run: eslint app/src/main/resources/static/assets/js//*.js || true
+      - name: Lint CSS
+        run: |
+          echo '{ "extends": "stylelint-config-standard" }' > .stylelintrc.json
+          npx stylelint "app/src/main/resources/static/assets/css/**/*.css" || true
+
+      - name: Lint JS
+        run: |
+          npx eslint --no-eslintrc \
+            --env browser,es2022 \
+            --parser-options ecmaVersion:latest \
+            --parser-options sourceType:module \
+            "app/src/main/resources/static/js/**/*.js" || true

@@ -7,16 +7,15 @@ jobs:
     runs-on: ubuntu-latest
     name: Compile Backend Code
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '17'
+          cache: 'maven'
 
       - name: Compile with Maven
-        run: |
-          cd app
-          mvn clean compile
-  
+        working-directory: app
+        run: mvn -B clean compile
