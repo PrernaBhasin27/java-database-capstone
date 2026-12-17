@@ -1,0 +1,34 @@
+Step 2: Lint Java code using Checkstyle
+This workflow runs ceckstyle on your back-end Java code to catch formatting and style violations early in the development process.
+
+Create a file named .github/workflows/lint-backend.yml. This will define the CI job for linting back-end files.
+Open lint-backend.yml in IDE
+
+Use these hints to create the action code.
+Create a new workflow file named .github/workflows/lint-backend.yml.
+Use actions/setup-java to install and configure Java 17 in the GitHub Actions runner.
+Download the Checkstyle tool from GitHub using curl—this is a standalone .jar file.
+Use the default google_checks.xml ruleset for now (you can customize later).
+Target the Java source folder: app/src/main/java/com/project/back_end
+Checkstyle will exit with non-zero status on warnings or errors. Add || true if you want to avoid breaking the build for now.
+Again, trigger this job on both push and pull_request.
+Solution
+Refer to this solution if you need help.
+
+name: Lint Java Backend
+
+on: [push, pull_request]
+
+jobs: lint-java: runs-on: ubuntu-latest name: Checkstyle Java Linting steps: - uses: actions/checkout@v3
+
+- name: Set up JDK uses: actions/setup-java@v4 with: distribution: 'temurin' java-version: '17'
+
+- name: Download Checkstyle run: curl -L -o checkstyle.jar https://github.com/checkstyle/checkstyle/releases/download/checkstyle-10.12.1/checkstyle-10.12.1-all.jar
+
+- name: Run Checkstyle run: | java -jar checkstyle.jar -c /google_checks.xml app/src/main/java/com/project/back_end || true
+
+
+Step 1: Lint HTML, CSS, and JavaScript
+
+Step 3: Compile the Java back end with Maven
+The content of this lab is licensed under Apache 2.0
